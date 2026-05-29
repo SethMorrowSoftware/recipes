@@ -2037,6 +2037,23 @@ nav[aria-label="Primary"] [aria-current="page"] {
   border-style: solid;
 }
 
+/* "🧠 Learned N new things" pill from silent post-turn memory extraction. */
+.chat-learned-pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  padding: 6px 10px 6px 12px;
+  font-size: 13px;
+  background: var(--butter);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  transition: opacity 0.4s ease;
+}
+.chat-learned-pill.fade { opacity: 0; }
+
 .chat-typing { display: inline-flex; gap: 4px; }
 .chat-typing span {
   width: 8px; height: 8px; border-radius: 50%; background: var(--ink);

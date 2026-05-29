@@ -1363,6 +1363,10 @@ class AiController {
         $convId = isset($body['conversation_id']) && $body['conversation_id'] !== ''
             ? (int)$body['conversation_id'] : null;
         $text = trim((string)($body['text'] ?? ''));
+        // `auto` = the silent post-turn extraction fired by the chat client
+        // (vs. the manual "Save preferences" button). Route it through the
+        // cheaper model since it runs after most turns; falls back gracefully.
+        $auto = !empty($body['auto']);
 
         if ($convId) {
             $conv = Conversation::findById($uid, $convId);
@@ -1393,11 +1397,10 @@ class AiController {
                 . "- Return [] if there is nothing new.\n\n"
                 . $existingBlock;
 
+        $opts = ['system' => $system, 'max_tokens' => 800, 'temperature' => 0.0];
+        if ($auto) $opts['model'] = AI_CHEAP_MODEL;
         try {
-            $resp = ai_call(
-                [['role' => 'user', 'content' => $text]],
-                ['system' => $system, 'max_tokens' => 800, 'temperature' => 0.0]
-            );
+            $resp = ai_call([['role' => 'user', 'content' => $text]], $opts);
         } catch (AiException $e) {
             json_err($e->getMessage(), 502);
         }
@@ -1417,7 +1420,7 @@ class AiController {
             );
             if ($row) $added[] = $row;
         }
-        json_ok(['added' => $added, 'count' => count($added)]);
+        json_ok(['added' => $added, 'count' => count($added), 'auto' => $auto]);
     }
 
     private static function readJson(): array {

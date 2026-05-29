@@ -10,6 +10,11 @@
 declare(strict_types=1);
 
 const AI_DEFAULT_MODEL = 'claude-sonnet-4-6';
+// Cheaper/faster model for high-frequency background jobs (e.g. silent
+// post-turn memory extraction) where a structured extraction doesn't need the
+// flagship. Calls fall back gracefully — if it's unavailable the feature just
+// no-ops — so using it here only ever saves cost.
+const AI_CHEAP_MODEL   = 'claude-haiku-4-5-20251001';
 const AI_API_URL       = 'https://api.anthropic.com/v1/messages';
 const AI_API_VERSION   = '2023-06-01';
 const AI_MAX_RETRIES   = 2;
