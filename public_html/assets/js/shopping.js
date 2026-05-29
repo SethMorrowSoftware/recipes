@@ -136,30 +136,6 @@ if (page) {
   if (printBtn) printBtn.addEventListener('click', () => window.print());
 }
 
-// ---- Detail-page integration: 🛒 Add to shopping --------------------------
-document.addEventListener('click', async (e) => {
-  const btn = e.target.closest('[data-action="add-to-shopping"]');
-  if (!btn) return;
-  e.preventDefault();
-  const id = btn.dataset.recipeId;
-  if (!id) return;
-  // Honor current scale on the detail page if available.
-  const root = document.querySelector('[data-recipe]');
-  let scale = 1;
-  if (root) {
-    const base = parseInt(root.dataset.baseServings || '1', 10) || 1;
-    const cur  = parseInt(root.querySelector('[data-bind="servings"]')?.dataset.current || base, 10) || base;
-    scale = base > 0 ? cur / base : 1;
-  }
-  btn.disabled = true;
-  try {
-    const { data } = await apiFetch(`/api/shopping/from-recipe/${id}?scale=${encodeURIComponent(scale)}`, {
-      method: 'POST',
-    });
-    const added = data?.added ?? 0;
-    const skipped = data?.skipped ?? 0;
-    let msg = `🛒 Added ${added} ingredient${added === 1 ? '' : 's'} to shopping`;
-    if (skipped) msg += ` (${skipped} already on list)`;
-    toast(msg);
-  } catch {} finally { btn.disabled = false; }
-});
+// Note: the "🛒 Add to shopping" detail-page action handler now lives in
+// app.js (loaded on every page) so it works on the recipe detail view, which
+// does not load this module.

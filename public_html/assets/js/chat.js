@@ -3,6 +3,7 @@
 
 import { apiFetch, toast, appUrl } from './app.js';
 import { getWindowContext, setWindowContext } from './window-context.js';
+import { renderMarkdown } from './markdown.js';
 
 const root = document.querySelector('[data-page="chat"]');
 if (root) {
@@ -524,36 +525,4 @@ function toolMutatesCurrentPage(action) {
   if (!pages) return false;
   const current = document.querySelector('[data-page]')?.getAttribute('data-page') || '';
   return pages.includes(current);
-}
-
-// Tiny markdown: bold, italics, inline code, lists, line breaks. Escapes HTML first.
-function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-function renderMarkdown(text) {
-  let s = escapeHtml(String(text || ''));
-
-  // Fenced code blocks
-  s = s.replace(/```([\s\S]*?)```/g, (_, code) => `<pre><code>${code.trim()}</code></pre>`);
-  // Inline code
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // Bold + italic
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
-  // Links [text](url)
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  // Bulleted lists (- or *)
-  s = s.replace(/(^|\n)([-*] .+(?:\n[-*] .+)*)/g, (m, lead, block) => {
-    const items = block.split('\n').map(l => `<li>${l.replace(/^[-*] /, '')}</li>`).join('');
-    return `${lead}<ul>${items}</ul>`;
-  });
-  // Numbered lists
-  s = s.replace(/(^|\n)(\d+\. .+(?:\n\d+\. .+)*)/g, (m, lead, block) => {
-    const items = block.split('\n').map(l => `<li>${l.replace(/^\d+\. /, '')}</li>`).join('');
-    return `${lead}<ol>${items}</ol>`;
-  });
-  // Paragraph breaks
-  s = s.replace(/\n{2,}/g, '</p><p>');
-  s = s.replace(/\n/g, '<br>');
-  return `<p>${s}</p>`;
 }

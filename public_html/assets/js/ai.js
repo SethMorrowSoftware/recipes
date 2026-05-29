@@ -4,6 +4,7 @@
 
 import { apiFetch, toast, appUrl } from './app.js';
 import { getWindowContext } from './window-context.js';
+import { renderMarkdown, escapeHtml } from './markdown.js';
 
 let aiEnabled = null;
 let panelEl = null;
@@ -176,7 +177,8 @@ function wirePanel(panel) {
       });
       setChatConversationId(data.conversation_id || chatConversationId);
       busyEl.classList.remove('ai-busy');
-      busyEl.textContent = data.reply || '(no reply)';
+      busyEl.classList.add('md');
+      busyEl.innerHTML = renderMarkdown(data.reply || '(no reply)');
       if (Array.isArray(data.actions) && data.actions.length) {
         renderActions(panelEl.querySelector('[data-ai="chatlog"]'), data.actions);
         applySideEffects(data.actions);
@@ -224,7 +226,7 @@ function wirePanel(panel) {
         card.className = 'ai-suggest-card';
         const missing = (s.missing_ingredients || []).join(', ');
         card.innerHTML = `
-          <div class="ai-suggest-card-title">${(s.glyph || '🍽️') + ' ' + escapeHtml(s.title || 'Untitled')}</div>
+          <div class="ai-suggest-card-title">${escapeHtml(s.glyph || '🍽️') + ' ' + escapeHtml(s.title || 'Untitled')}</div>
           <div class="ai-suggest-card-meta">
             ${escapeHtml(s.cuisine || '—')} · ${parseInt(s.time_minutes || 30, 10)}m · ${escapeHtml(s.difficulty || 'Easy')}
           </div>
@@ -589,22 +591,19 @@ function applySideEffects(actions) {
   }
 }
 
-function appendChat(role, text) {
+function appendChat(role, text, asHtml = false) {
   const log = panelEl.querySelector('[data-ai="chatlog"]');
   const m = document.createElement('div');
   m.className = 'ai-chat-msg ' + role;
-  m.textContent = text;
+  if (asHtml) {
+    m.classList.add('md');
+    m.innerHTML = renderMarkdown(text);
+  } else {
+    m.textContent = text;
+  }
   log.appendChild(m);
   log.scrollTop = log.scrollHeight;
   return m;
-}
-
-function escapeHtml(s) {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }
 
 let panelLastFocused = null;
@@ -640,7 +639,7 @@ async function hydrateChatLog() {
     const msgs = (data && data.messages) || [];
     for (const m of msgs.slice(-12)) {
       if (m.role === 'user' || m.role === 'assistant') {
-        appendChat(m.role, m.content);
+        appendChat(m.role, m.content, m.role === 'assistant');
       }
     }
     chatHydrated = true;

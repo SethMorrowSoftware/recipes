@@ -1574,6 +1574,30 @@ nav[aria-label="Primary"] [aria-current="page"] {
 .ai-chat-msg.user { background: var(--sky); align-self: flex-end; max-width: 85%; }
 .ai-chat-msg.assistant { background: var(--cream); max-width: 95%; }
 .ai-chat-msg.error { background: var(--coral); }
+/* Markdown-rendered assistant messages (parity with the /chat bubbles). The
+   renderer emits real HTML, so turn off pre-wrap to avoid doubled line breaks. */
+.ai-chat-msg.md { white-space: normal; }
+.ai-chat-msg.md p { margin: 0 0 8px; }
+.ai-chat-msg.md p:last-child { margin-bottom: 0; }
+.ai-chat-msg.md ul, .ai-chat-msg.md ol { margin: 6px 0; padding-left: 20px; }
+.ai-chat-msg.md code {
+  background: rgba(0,0,0,0.07);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', 'DM Mono', monospace;
+  font-size: 0.9em;
+}
+.ai-chat-msg.md pre {
+  background: var(--ink);
+  color: var(--cream);
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow: auto;
+  font-size: 12px;
+  margin: 8px 0;
+}
+.ai-chat-msg.md pre code { background: transparent; color: inherit; padding: 0; }
+.ai-chat-msg.md a { color: inherit; text-decoration: underline; }
 .ai-chat-log { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- Mobile breakpoint ---------- */
