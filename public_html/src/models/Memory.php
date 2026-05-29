@@ -177,13 +177,35 @@ class Memory {
     }
 
     /**
-     * Group memories by category for compact LLM context. listForUser()
-     * already orders by (pinned DESC, effective_weight DESC) — so taking the
-     * first 80 here naturally drops low-weight unpinned items first while
-     * keeping pinned/allergy/diet memories on top.
+     * Group memories by category for compact LLM context.
+     *
+     * listForUser() orders by (pinned DESC, effective_weight DESC) — so taking
+     * the first 80 naturally drops low-weight unpinned items first. BUT a
+     * never-decay category (allergy/diet) is only protected from *decay*, not
+     * from *truncation*: a default-weight allergy (5) is outranked by a
+     * frequently-reinforced "like" bumped to weight 10, and on a large memory
+     * set could fall outside the top 80 and silently vanish from context.
+     *
+     * For a cooking assistant, dropping an allergy or hard dietary rule is the
+     * one failure we never accept. So after taking the weighted top-80 we
+     * force-include every allergy/diet memory that didn't make the cut. This
+     * is defense-in-depth: it holds even if the model forgets to store an
+     * allergy at high weight.
      */
     public static function groupedForContext(int $user_id): array {
-        $rows = self::listForUser($user_id, 80);
+        $all = self::listForUser($user_id);          // full set, decay-sorted
+        $rows = array_slice($all, 0, 80);
+
+        $seen = [];
+        foreach ($rows as $r) { $seen[(int)$r['id']] = true; }
+        foreach ($all as $r) {
+            if (isset($seen[(int)$r['id']])) continue;
+            if (in_array($r['category'], self::NEVER_DECAY, true)) {
+                $rows[] = $r;                         // guarantee safety facts
+                $seen[(int)$r['id']] = true;
+            }
+        }
+
         $by = [];
         foreach ($rows as $r) {
             $by[$r['category']][] = $r['fact'];

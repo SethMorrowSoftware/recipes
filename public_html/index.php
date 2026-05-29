@@ -8,6 +8,14 @@ define('APP_ROOT', __DIR__);
 define('SRC_PATH', APP_ROOT . '/src');
 define('DB_PATH',  APP_ROOT . '/db');
 
+// 0) Error posture. Shared cPanel hosts frequently ship display_errors=On,
+//    which would dump file paths, SQL, and stack traces to visitors on any
+//    uncaught throwable (e.g. a PDOException). Default to logging only; a
+//    config 'debug' => true flag can re-enable on-screen errors locally.
+error_reporting(E_ALL);
+@ini_set('log_errors', '1');
+@ini_set('display_errors', '0');
+
 // 1) Bounce to the installer until config.php exists.
 //    We can't use url_for() here yet — constants.php loads later — so derive
 //    the base path inline from SCRIPT_NAME so subdir installs still work.
@@ -20,6 +28,10 @@ if (!is_file($configPath)) {
     exit;
 }
 $CONFIG = require $configPath;
+
+if (!empty($CONFIG['debug'])) {
+    @ini_set('display_errors', '1');
+}
 
 // 2) Harden session cookies before starting the session.
 session_name($CONFIG['session_name'] ?? 'rb_sess');
@@ -43,6 +55,43 @@ require_once SRC_PATH . '/lib/constants.php';
 require_once SRC_PATH . '/lib/pantry_helpers.php';
 require_once SRC_PATH . '/lib/version.php';
 require_once SRC_PATH . '/lib/ai.php';
+
+// 3b) Convert any uncaught throwable into a clean response instead of a fatal
+//     PHP page. JSON `{ok:false}` for /api/* (so the documented API contract
+//     holds even when a controller throws, e.g. a PDOException on a deadlock or
+//     a DECIMAL overflow), a friendly HTML page otherwise. Detail is logged
+//     server-side, never shown — unless config debug is on.
+set_exception_handler(static function (Throwable $e): void {
+    error_log('[recipes] Uncaught ' . get_class($e) . ': ' . $e->getMessage()
+        . ' in ' . $e->getFile() . ':' . $e->getLine());
+    if (!headers_sent()) {
+        http_response_code(500);
+    }
+    $debug   = !empty($GLOBALS['CONFIG']['debug']);
+    $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+    $isApi   = (bool)preg_match('#/api/#', $reqPath);
+    if ($isApi) {
+        if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'ok'    => false,
+            'error' => 'server_error',
+        ] + ($debug ? ['detail' => $e->getMessage()] : []), JSON_UNESCAPED_UNICODE);
+    } else {
+        if (!headers_sent()) header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><meta charset="utf-8"><title>Something went wrong</title>'
+           . '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:34rem;'
+           . 'margin:4rem auto;padding:0 1rem;text-align:center;line-height:1.6">'
+           . '<div style="font-size:48px">🍳</div>'
+           . '<h1 style="margin:.5rem 0">Something went wrong</h1>'
+           . '<p>An unexpected error occurred. Please try again — if it keeps happening, '
+           . 'check the server error log.</p>'
+           . ($debug ? '<pre style="text-align:left;white-space:pre-wrap;background:#f6f6f6;'
+                . 'padding:1rem;border-radius:8px">' . htmlspecialchars($e->getMessage())
+                . '</pre>' : '')
+           . '</div>';
+    }
+    exit;
+});
 
 // 4) Tiny autoloader for src/controllers/*.php and src/models/*.php.
 spl_autoload_register(static function (string $class): void {
