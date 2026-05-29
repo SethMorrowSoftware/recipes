@@ -375,6 +375,7 @@ async function init() {
         await refreshConversations();
       }
       setStatusIdle();
+      autoExtract(); // non-blocking: capture durable prefs the model didn't save
     } catch (e) {
       busy.classList.remove('busy');
       busy.classList.add('error');
@@ -480,6 +481,72 @@ async function init() {
       for (const m of list) addMemoryRow(m, false);
       els.memCount.textContent = String(list.length);
     } catch {}
+  }
+
+  // ---- silent post-turn memory extraction --------------------------------
+  // Once a conversation has a few user turns, ask the (cheap) model to capture
+  // any durable preferences the assistant didn't already save explicitly via
+  // remember_preference. Runs in the background; anything learned surfaces as
+  // a dismissable pill with one-click Undo so it's never a surprise.
+  let autoExtractBusy = false;
+  async function autoExtract() {
+    if (autoExtractBusy || !state.conversationId) return;
+    const userTurns = els.log.querySelectorAll('.chat-bubble.user').length;
+    if (userTurns < 3) return; // not enough signal yet — don't spend a call
+    autoExtractBusy = true;
+    try {
+      const { data } = await apiFetch('/api/ai/extract-memories', {
+        method: 'POST',
+        body: JSON.stringify({ conversation_id: state.conversationId, auto: true }),
+      });
+      const added = data?.added || [];
+      if (added.length) {
+        await refreshMemories();
+        showLearnedPill(added);
+      }
+    } catch {
+      /* background job — stay silent on failure (e.g. AI quota, transport) */
+    } finally {
+      autoExtractBusy = false;
+    }
+  }
+
+  function showLearnedPill(added) {
+    const ids = added.map(m => m && m.id).filter(Boolean);
+    const facts = added.map(m => m && m.fact).filter(Boolean);
+    const n = added.length;
+    const pill = document.createElement('div');
+    pill.className = 'chat-learned-pill';
+    pill.title = facts.join(' · ');
+    const label = document.createElement('span');
+    label.textContent = `🧠 Learned ${n} new thing${n === 1 ? '' : 's'} about you`;
+    const undo = document.createElement('button');
+    undo.type = 'button';
+    undo.className = 'btn btn-sm';
+    undo.textContent = 'Undo';
+    undo.addEventListener('click', async () => {
+      undo.disabled = true;
+      undo.textContent = '…';
+      try {
+        await Promise.all(ids.map(id =>
+          apiFetch(`/api/ai/memories/${id}`, { method: 'DELETE' }).catch(() => {})
+        ));
+        await refreshMemories();
+        pill.remove();
+        toast('Reverted — those preferences were not kept.');
+      } catch {
+        undo.disabled = false;
+        undo.textContent = 'Undo';
+      }
+    });
+    pill.append(label, undo);
+    els.log.appendChild(pill);
+    els.log.scrollTop = els.log.scrollHeight;
+    // Auto-dismiss the pill (the memories stay) after a few seconds.
+    setTimeout(() => {
+      pill.classList.add('fade');
+      setTimeout(() => pill.remove(), 400);
+    }, 12000);
   }
 }
 

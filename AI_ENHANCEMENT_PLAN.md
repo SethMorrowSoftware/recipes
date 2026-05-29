@@ -325,9 +325,17 @@ The "feels professional" pass.
 - [ ] **Per-recipe AI sidebar on `/recipes/:id`**
   Sticky panel: "Ask about this recipe" with the recipe body pre-loaded.
   Quick actions: scale, sub, double, halve, log cook.
-- [ ] **Auto memory extraction**
-  Run silently after every assistant turn ≥ 3 user messages long.
-  Surface a non-blocking "Learned 2 new things" pill that links to memory list.
+- [x] **Auto memory extraction**
+  Runs silently after every assistant turn once a conversation is ≥ 3 user
+  messages long (`autoExtract()` in `chat.js` → `POST /api/ai/extract-memories`
+  with `auto:true`, routed through `AI_CHEAP_MODEL` / Haiku to keep per-turn
+  cost low; degrades gracefully if the cheap model is unavailable). Anything
+  newly learned surfaces as a non-blocking "🧠 Learned N new things" pill with
+  one-click **Undo** (deletes the just-added memory ids), and the memory rail
+  refreshes. Dedupe + the existing-facts prompt prevent re-saving what the
+  model already captured via `remember_preference`.
+  Files: `assets/js/chat.js`, `assets/css/styles.css`,
+  `src/controllers/AiController.php`, `src/lib/ai.php`.
 - [ ] **Auto-rename conversations** after the first exchange
   Use a tiny model call (or local heuristic) to produce a 4-6 word title.
 - [ ] **"Why this suggestion?"** affordance on every suggestion card —
