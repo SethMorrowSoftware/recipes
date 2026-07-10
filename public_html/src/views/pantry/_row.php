@@ -35,6 +35,7 @@ $glyph = PANTRY_CATEGORY_GLYPHS[$cat] ?? '📦';
     </div>
   </div>
   <?php if ($showRestock): ?>
+    <button type="button" class="btn btn-sm btn-butter" data-action="restock" title="Mark as bought again (back in stock)">↻ Restock</button>
     <button type="button" class="btn btn-sm btn-mint" data-action="shop" title="Add to shopping list">+ Shop</button>
   <?php endif; ?>
   <button type="button" class="btn btn-sm btn-ghost" data-action="remove" title="Remove from pantry">✕</button>

@@ -13,8 +13,7 @@ $stepsJson       = json_encode(array_column($recipe['steps'], 'text'), $jsonFlag
      data-page="recipes-show"
      data-recipe
      data-recipe-id="<?= (int)$recipe['id'] ?>"
-     data-base-servings="<?= (int)$recipe['servings'] ?>"
-     data-units="metric">
+     data-base-servings="<?= (int)$recipe['servings'] ?>">
   <div class="row no-print" style="margin-bottom: 20px; gap: 8px;">
     <a class="btn btn-ghost" href="<?= h(url_for('/')) ?>">← All recipes</a>
     <div style="flex: 1"></div>
@@ -36,7 +35,7 @@ $stepsJson       = json_encode(array_column($recipe['steps'], 'text'), $jsonFlag
     <div>
       <div class="detail-hero <?= empty($recipe['photo_url']) ? 'no-photo' : '' ?>"
            style="<?= !empty($recipe['photo_url'])
-             ? 'background-image: url(' . h($recipe['photo_url']) . '); background-size: cover; background-position: center;'
+             ? "background-image: url('" . h($recipe['photo_url']) . "'); background-size: cover; background-position: center;"
              : 'background: ' . h($colors['bg']) . ';' ?>">
         <?php if (empty($recipe['photo_url'])): ?>
           <span><?= h($recipe['glyph']) ?></span>
@@ -65,12 +64,8 @@ $stepsJson       = json_encode(array_column($recipe['steps'], 'text'), $jsonFlag
               // Server-rendered fallback: if the qty/unit pill is empty, the
               // page looks broken before detail.js boots (or for no-JS users).
               // detail.js overwrites this on first paint with scaled values.
-              $ssrQty = '';
-              $rawQty = $ing['qty'] ?? null;
-              if ($rawQty !== null && $rawQty !== '') {
-                  $n = (float)$rawQty;
-                  $ssrQty = (floor($n) == $n) ? (string)(int)$n : rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
-              }
+              // qty_display() keeps free-form amounts ("1/2", "a pinch") intact.
+              $ssrQty  = qty_display($ing['qty'] ?? null);
               $ssrUnit = (string)($ing['unit'] ?? '');
               $ssrLabel = trim($ssrQty . ($ssrUnit !== '' ? ' ' . $ssrUnit : ''));
             ?>

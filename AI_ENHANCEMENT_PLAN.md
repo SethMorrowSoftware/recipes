@@ -50,16 +50,16 @@ through the existing PDO layer.
 
 Small, low-risk changes that make every later phase safer and easier to debug.
 
-- [ ] **Add retry + backoff to `ai_call`**
-  Retries on HTTP 429 / 529 / transport errors with exponential backoff
-  (250ms → 500ms → 1s, max 3 retries). Configurable via constant.
-  Files: `src/lib/ai.php`.
-- [ ] **Wrap user-pasted blobs in `<untrusted_input>` tags** for parse endpoints
-  (`apiParseIngredients`, `apiParseRecipe`) and chat messages that contain
-  large pastes. Update the system prompt to treat that block as data, not
-  instructions.
+- [x] **Add retry + backoff to `ai_call`**
+  Retries on HTTP 429 / 529 / transport errors with exponential backoff.
+  Configurable via constant (shipped with `AI_MAX_RETRIES = 2`, not the
+  originally planned 3). Files: `src/lib/ai.php`.
+- [x] **Wrap user-pasted blobs in `<untrusted_input>` tags** for parse endpoints
+  (`apiParseIngredients`, `apiParseRecipe`, `apiExtractMemories`) and chat
+  messages that contain large pastes. Update the system prompt to treat that
+  block as data, not instructions.
   Files: `src/lib/ai.php`, `src/controllers/AiController.php`.
-- [ ] **Add `ai_tool_audit` table + insert on every tool call**
+- [x] **Add `ai_tool_audit` table + insert on every tool call**
   Columns: `id, user_id, conversation_id, tool, input_json, result_json,
   ok, created_at`. Add migration `002_ai_tool_audit.sql`.
   Files: `db/migrations/002_ai_tool_audit.sql`, `db/schema.sql`,

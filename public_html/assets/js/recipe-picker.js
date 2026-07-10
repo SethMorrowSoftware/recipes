@@ -235,7 +235,13 @@ export class RecipePicker {
     const thumb = document.createElement('span');
     thumb.className = 'recipe-picker-thumb';
     if (r.photo_url) {
-      thumb.style.cssText = `background-image: url(${r.photo_url}); background-size: cover; background-position: center;`;
+      // Set only the typed background-image property (not cssText) with a
+      // quoted url() whose " and \ are escaped, so a photo_url containing
+      // ')' or ';' can't break out and inject other CSS declarations.
+      const safeUrl = String(r.photo_url).replace(/[\\"]/g, '\\$&');
+      thumb.style.backgroundImage = `url("${safeUrl}")`;
+      thumb.style.backgroundSize = 'cover';
+      thumb.style.backgroundPosition = 'center';
     } else {
       thumb.style.background = STICKER[r.color] || STICKER.mint;
       thumb.textContent = r.glyph || '🍽️';

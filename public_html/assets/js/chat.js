@@ -39,7 +39,10 @@ async function init() {
   // Auto-grow textarea + Enter-to-send (Shift+Enter for newline)
   els.input.addEventListener('input', () => autosize(els.input));
   els.input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Ignore Enter that's confirming an IME composition (Japanese/Chinese/
+    // Korean), otherwise half-composed text gets sent. keyCode 229 is the
+    // legacy signal for "still composing".
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       els.form.requestSubmit();
     }
@@ -345,6 +348,11 @@ async function init() {
   }
 
   async function sendMessage(message) {
+    // Snapshot the conversation this send belongs to. AI turns take seconds;
+    // if the user switches conversations (or starts a new one) mid-flight, we
+    // must not graft this reply onto the wrong log or rebind the id to a stale
+    // conversation. The turn is persisted server-side regardless.
+    const sendConvId = state.conversationId;
     state.sending = true;
     setStatusBusy();
     appendBubble('user', message);
@@ -358,6 +366,13 @@ async function init() {
           window_context: getWindowContext(),
         }),
       });
+      if (state.conversationId !== sendConvId) {
+        // User navigated away while waiting — just refresh the rail so the
+        // updated/created conversation shows, and drop the stale UI update.
+        await refreshConversations();
+        setStatusIdle();
+        return;
+      }
       busy.remove();
       appendBubble('assistant', data.reply || '(no reply)');
       if (data.actions?.length) {
@@ -370,13 +385,12 @@ async function init() {
       }
       if (!state.conversationId && data.conversation_id) {
         state.conversationId = data.conversation_id;
-        await refreshConversations();
-      } else {
-        await refreshConversations();
       }
+      await refreshConversations();
       setStatusIdle();
       autoExtract(); // non-blocking: capture durable prefs the model didn't save
     } catch (e) {
+      if (state.conversationId !== sendConvId) { setStatusIdle(); return; }
       busy.classList.remove('busy');
       busy.classList.add('error');
       busy.textContent = 'Error: ' + e.message;

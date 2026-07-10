@@ -4,6 +4,7 @@
 
 import { apiFetch, toast } from './app.js';
 import { setWindowContext } from './window-context.js';
+import { qtyToNumber, isPureNumeric, formatNumber } from './qty.js';
 
 const root = document.querySelector('[data-recipe]');
 if (root) {
@@ -22,27 +23,33 @@ if (root) {
 
   const baseServings = parseInt(root.dataset.baseServings || '1', 10) || 1;
   let scaledServings = baseServings;
-  let units = root.dataset.units === 'imperial' ? 'imperial' : 'metric';
+  // Read the live units setting from <html> (set by user_settings / the Tweaks
+  // panel), NOT a hardcoded attribute on this element.
+  const currentUnits = () =>
+    document.documentElement.getAttribute('data-units') === 'imperial' ? 'imperial' : 'metric';
+  let units = currentUnits();
 
-  // ---- fmtQty (ported verbatim from pages-a.jsx fmtQty) ---------------------
+  // ---- fmtQty --------------------------------------------------------------
+  // Quantities are free-form text. Numeric ones ("2", "1/2", "1½") scale with
+  // the servings slider and convert to imperial; anything non-numeric
+  // ("a pinch", "to taste") is shown unchanged since scaling a word is
+  // meaningless.
   function fmtQty(q, unit) {
-    if (q === '' || q === null || q === undefined) return unit ? unit : '';
-    const scale = scaledServings / baseServings;
-    let v = Number(q) * scale;
+    const raw = (q === '' || q === null || q === undefined) ? '' : String(q);
     let u = unit || '';
-    if (units === 'imperial') {
-      if (u === 'g')       { v = v / 28.35;   u = 'oz'; }
-      else if (u === 'kg') { v = v * 2.205;   u = 'lb'; }
-      else if (u === 'ml') { v = v / 29.57;   u = 'fl oz'; }
-      else if (u === 'l')  { v = v * 4.227;   u = 'cup'; }
+    if (raw !== '' && isPureNumeric(raw)) {
+      const scale = scaledServings / baseServings;
+      let v = qtyToNumber(raw) * scale;
+      if (units === 'imperial') {
+        if (u === 'g')       { v = v / 28.35;   u = 'oz'; }
+        else if (u === 'kg') { v = v * 2.205;   u = 'lb'; }
+        else if (u === 'ml') { v = v / 29.57;   u = 'fl oz'; }
+        else if (u === 'l')  { v = v * 4.227;   u = 'cup'; }
+      }
+      return formatNumber(v) + (u ? ' ' + u : '');
     }
-    if (v < 1 && v > 0) {
-      const fracs = [[0.125, '⅛'], [0.25, '¼'], [0.33, '⅓'], [0.5, '½'], [0.66, '⅔'], [0.75, '¾']];
-      const closest = fracs.reduce((p, c) => Math.abs(c[0] - v) < Math.abs(p[0] - v) ? c : p);
-      return closest[1] + (u ? ' ' + u : '');
-    }
-    const n = Number.isInteger(v) ? v : v.toFixed(1).replace(/\.0$/, '');
-    return n + (u ? ' ' + u : '');
+    if (raw === '') return u || '';
+    return raw + (u ? ' ' + u : '');
   }
 
   // ---- render ingredient quantities ----------------------------------------
@@ -58,11 +65,20 @@ if (root) {
       if (qtyEl) qtyEl.textContent = fmtQty(ing.qty, ing.unit);
     });
     if (servEl) {
-      servEl.textContent = scaledServings + ' servings';
+      const factor = scaledServings / baseServings;
+      const factorLabel = (factor !== 1 && Number.isFinite(factor))
+        ? ` (${formatNumber(factor)}×)` : '';
+      servEl.textContent = scaledServings + ' servings' + factorLabel;
       servEl.dataset.current = String(scaledServings);
     }
   }
   renderIngredients();
+
+  // Re-render quantities when the Tweaks panel flips metric ↔ imperial live.
+  new MutationObserver(() => {
+    const u = currentUnits();
+    if (u !== units) { units = u; renderIngredients(); }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-units'] });
 
   // ---- servings + / - ------------------------------------------------------
   root.addEventListener('click', (e) => {
@@ -74,7 +90,11 @@ if (root) {
     if (t.dataset.action === 'cook-mode')     { openCookMode(); }
     if (t.dataset.action === 'cook-close')    { closeCookMode(); }
     if (t.dataset.action === 'cook-prev')     { setCookStep(cookStep - 1); }
-    if (t.dataset.action === 'cook-next')     { setCookStep(cookStep + 1); }
+    if (t.dataset.action === 'cook-next') {
+      // On the last step the button reads "🎉 Done!" and closes; otherwise advance.
+      if (cookStep >= steps.length - 1) closeCookMode();
+      else setCookStep(cookStep + 1);
+    }
     if (t.dataset.action === 'log-cooked')    { logCooked(t); }
   });
 
@@ -188,7 +208,7 @@ if (root) {
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     document.addEventListener('keydown', onCookKey);
-    const nextBtn = root.querySelector('[data-action="cook-next"], [data-action="cook-close"]');
+    const nextBtn = root.querySelector('[data-action="cook-next"]');
     if (nextBtn) nextBtn.focus();
   }
   function closeCookMode() {
@@ -218,11 +238,13 @@ if (root) {
     const prevBtn = root.querySelector('[data-action="cook-prev"]');
     if (prevBtn) prevBtn.disabled = cookStep === 0;
     if (nextBtn) {
+      // Keep the data-action stable ('cook-next'); only the label/style change.
+      // The click handler closes when we're already on the last step. (Rewriting
+      // the attribute here used to make the button un-findable on the way back.)
       const last = cookStep === steps.length - 1;
       nextBtn.textContent = last ? '🎉 Done!' : 'Next →';
       nextBtn.classList.toggle('btn-mint',    last);
       nextBtn.classList.toggle('btn-primary', !last);
-      nextBtn.dataset.action = last ? 'cook-close' : 'cook-next';
     }
   }
   function onCookKey(e) {

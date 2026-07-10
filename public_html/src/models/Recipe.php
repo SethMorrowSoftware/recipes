@@ -24,8 +24,15 @@ class Recipe {
         }
 
         if (!empty($opts['search'])) {
-            $where[] = '(r.title LIKE :q OR r.cuisine LIKE :q OR r.summary LIKE :q)';
-            $params[':q'] = '%' . $opts['search'] . '%';
+            // Distinct placeholders per occurrence: a named placeholder cannot
+            // be reused with native prepared statements (EMULATE_PREPARES=false),
+            // it throws HY093. LIKE wildcards in the term are escaped so "50%"
+            // and "_" are matched literally rather than as wildcards.
+            $like = '%' . self::likeEscape($opts['search']) . '%';
+            $where[] = '(r.title LIKE :q1 OR r.cuisine LIKE :q2 OR r.summary LIKE :q3)';
+            $params[':q1'] = $like;
+            $params[':q2'] = $like;
+            $params[':q3'] = $like;
         }
 
         if (!empty($opts['cuisine']) && $opts['cuisine'] !== 'All') {
@@ -125,38 +132,40 @@ class Recipe {
 
         $tokens = self::searchTokens($query);
 
+        // Positional (?) parameters throughout: a named placeholder cannot be
+        // reused under native prepares (EMULATE_PREPARES=false) without an HY093
+        // error, and each token needs to appear in seven LIKE tests.
         $select = 'SELECT DISTINCT r.id, r.title, r.cuisine, r.summary, r.time_minutes,
                           r.servings, r.difficulty, r.glyph, r.color, r.is_favorite';
         $from   = 'FROM recipes r';
-        $joins  = [];
-        $where  = ['r.user_id = :uid'];
-        $params = [':uid' => $user_id];
+        $where  = ['r.user_id = ?'];
+        $params = [$user_id];
 
         if ($tokens) {
-            $joins[] = 'LEFT JOIN ingredients i ON i.recipe_id = r.id';
-            $joins[] = 'LEFT JOIN steps s ON s.recipe_id = r.id';
-            $joins[] = 'LEFT JOIN recipe_tags rtq ON rtq.recipe_id = r.id';
-            $tokenClauses = [];
-            foreach ($tokens as $idx => $t) {
-                $key = ':q' . $idx;
-                $tokenClauses[] = '('
-                    . "r.title LIKE $key OR r.cuisine LIKE $key OR r.summary LIKE $key"
-                    . " OR r.notes LIKE $key OR i.name LIKE $key OR s.text LIKE $key"
-                    . " OR rtq.tag LIKE $key"
+            foreach ($tokens as $t) {
+                $like = '%' . self::likeEscape($t) . '%';
+                // Each token must match SOMEWHERE in the recipe. EXISTS
+                // subqueries evaluate per-recipe (not per joined ingredient
+                // row), so "chicken rice" matches a recipe that has chicken in
+                // one ingredient and rice in another — the previous LEFT JOIN
+                // form required both tokens within a single joined row.
+                $where[] = '('
+                    . 'r.title LIKE ? OR r.cuisine LIKE ? OR r.summary LIKE ? OR r.notes LIKE ?'
+                    . ' OR EXISTS(SELECT 1 FROM ingredients i WHERE i.recipe_id = r.id AND i.name LIKE ?)'
+                    . ' OR EXISTS(SELECT 1 FROM steps s WHERE s.recipe_id = r.id AND s.text LIKE ?)'
+                    . ' OR EXISTS(SELECT 1 FROM recipe_tags rtq WHERE rtq.recipe_id = r.id AND rtq.tag LIKE ?)'
                     . ')';
-                $params[$key] = '%' . $t . '%';
+                for ($i = 0; $i < 7; $i++) $params[] = $like;
             }
-            // ALL tokens must match somewhere in the recipe (AND).
-            $where[] = '(' . implode(' AND ', $tokenClauses) . ')';
         }
 
         if (!empty($filters['cuisine']) && $filters['cuisine'] !== 'All') {
-            $where[] = 'r.cuisine = :cuisine';
-            $params[':cuisine'] = (string)$filters['cuisine'];
+            $where[] = 'r.cuisine = ?';
+            $params[] = (string)$filters['cuisine'];
         }
         if (!empty($filters['tag'])) {
-            $joins[] = 'INNER JOIN recipe_tags rt ON rt.recipe_id = r.id AND rt.tag = :tag';
-            $params[':tag'] = (string)$filters['tag'];
+            $where[] = 'EXISTS(SELECT 1 FROM recipe_tags rt WHERE rt.recipe_id = r.id AND rt.tag = ?)';
+            $params[] = (string)$filters['tag'];
         }
         if (!empty($filters['time']) && $filters['time'] !== 'All') {
             switch ($filters['time']) {
@@ -169,21 +178,21 @@ class Recipe {
             $where[] = 'r.is_favorite = 1';
         }
 
-        $sql = $select . ' ' . $from
-             . ($joins ? ' ' . implode(' ', $joins) : '')
-             . ' WHERE ' . implode(' AND ', $where);
+        $sql = $select . ' ' . $from . ' WHERE ' . implode(' AND ', $where);
 
         // Prefer matches in title/cuisine over deep matches in steps/notes.
-        // Rank against the full original query first (a literal phrase match
-        // wins), then by favorite, then by title alphabetically.
+        // Rank by the first (typically most distinctive) token, then favorite,
+        // then title alphabetically.
         if ($tokens) {
+            $rankLike = '%' . self::likeEscape($tokens[0]) . '%';
             $sql .= ' ORDER BY (CASE'
-                  . ' WHEN r.title LIKE :rank THEN 1'
-                  . ' WHEN r.cuisine LIKE :rank THEN 2'
-                  . ' WHEN r.summary LIKE :rank THEN 3'
+                  . ' WHEN r.title LIKE ? THEN 1'
+                  . ' WHEN r.cuisine LIKE ? THEN 2'
+                  . ' WHEN r.summary LIKE ? THEN 3'
                   . ' ELSE 4 END), r.is_favorite DESC, r.title ASC';
-            // Use the first (typically most distinctive) token for ranking.
-            $params[':rank'] = '%' . $tokens[0] . '%';
+            $params[] = $rankLike;
+            $params[] = $rankLike;
+            $params[] = $rankLike;
         } else {
             $sql .= ' ORDER BY r.is_favorite DESC, r.title ASC';
         }
@@ -302,18 +311,19 @@ class Recipe {
         // attempt by the user to inject a new gallery prefix here, since
         // the notes endpoint is plain text only and does not validate
         // gallery URLs the way Recipe::sanitize() does.
-        $existingGallery = [];
         $sel = db()->prepare('SELECT notes FROM recipes WHERE id = ? AND user_id = ? LIMIT 1');
         $sel->execute([$recipe_id, $user_id]);
         $row = $sel->fetch();
-        if ($row) {
-            $existingGallery = self::extractGalleryMeta((string)($row['notes'] ?? ''))['gallery_urls'];
-        }
+        // Report "not found" based on existence, not on the UPDATE's rowCount:
+        // MySQL reports 0 affected rows when the notes are unchanged, which is
+        // a successful save, not a missing recipe.
+        if (!$row) return false;
+        $existingGallery = self::extractGalleryMeta((string)($row['notes'] ?? ''))['gallery_urls'];
         $cleanNotes = self::extractGalleryMeta($notes)['notes']; // strip any user-supplied prefix
         $merged = self::embedGalleryMeta($cleanNotes, $existingGallery);
         $upd = db()->prepare('UPDATE recipes SET notes = ? WHERE id = ? AND user_id = ?');
         $upd->execute([$merged, $recipe_id, $user_id]);
-        return $upd->rowCount() > 0;
+        return true;
     }
 
     /**
@@ -401,6 +411,15 @@ class Recipe {
 
     // ---- internals ---------------------------------------------------------
 
+    /**
+     * Escape LIKE metacharacters (%, _, backslash) so a user's literal search
+     * term isn't interpreted as a wildcard pattern. MySQL's default LIKE
+     * escape character is the backslash, so no ESCAPE clause is needed.
+     */
+    private static function likeEscape(string $s): string {
+        return addcslashes($s, '\\%_');
+    }
+
     private static function sanitize(array $data): array {
         $colors = ['mint','butter','peach','lilac','sky','blush','lime','coral'];
         $diffs  = ['Easy','Medium','Hard'];
@@ -433,6 +452,9 @@ class Recipe {
         if ($photo !== '' && !self::isSafeImageUrl($photo)) {
             throw new InvalidArgumentException('photo_url_invalid');
         }
+        if (mb_strlen($photo) > 512) {
+            throw new InvalidArgumentException('photo_url_too_long');
+        }
 
         // Ingredients
         $ingredients = [];
@@ -441,13 +463,13 @@ class Recipe {
             foreach ($rawIng as $i) {
                 $name = trim((string)($i['name'] ?? ''));
                 if ($name === '') continue;
-                $qty = $i['qty'] ?? null;
-                if ($qty !== null && $qty !== '') $qty = (string)$qty;
                 $aisle = (string)($i['aisle'] ?? 'Other');
                 if (!in_array($aisle, AISLES, true)) $aisle = 'Other';
                 $ingredients[] = [
                     'name'  => mb_substr($name, 0, 128),
-                    'qty'   => ($qty === '' || $qty === null) ? null : $qty,
+                    // Free-form text ("1/2", "a pinch") capped to the column
+                    // width; scaling math handles the numeric part later.
+                    'qty'   => qty_clean($i['qty'] ?? null),
                     'unit'  => mb_substr((string)($i['unit'] ?? ''), 0, 16),
                     'aisle' => $aisle,
                 ];
@@ -519,11 +541,16 @@ class Recipe {
      */
     private static function isSafeImageUrl(string $url): bool {
         if ($url === '') return false;
+        // Reject characters that are dangerous when the URL is later dropped
+        // into a CSS url() context (whitespace, quotes, parens, semicolons,
+        // backslash, angle brackets, backtick) or any control char. Legitimate
+        // image URLs percent-encode all of these, so this rejects nothing real
+        // while closing the CSS-injection vector at the source for every sink.
+        if (preg_match('/[\s"\'()<>\\\\;`\x00-\x1F\x7F]/', $url)) return false;
         if (preg_match('#^https?://#i', $url)) return true;
-        // Single-leading-slash path. Reject "//", "/\\", or any control char.
+        // Single-leading-slash path. Reject "//" and "/\".
         if ($url[0] !== '/') return false;
         if (isset($url[1]) && ($url[1] === '/' || $url[1] === '\\')) return false;
-        if (preg_match('/[\x00-\x1F\x7F]/', $url)) return false;
         return true;
     }
 

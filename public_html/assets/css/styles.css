@@ -923,6 +923,30 @@ main#main-content:focus:not(:focus-visible) { outline: 0; }
 .suggest-card-meta { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
 
 /* ---------------- Shopping list ---------------- */
+/* Aisle grouping on the shopping list (mirrors the pantry category headers). */
+.shop-aisle-group { margin-bottom: 6px; }
+.shop-aisle-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 6px;
+  border-bottom: 2px solid var(--ink);
+}
+.shop-aisle-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  flex: 1;
+}
+.shop-aisle-count {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
 .shop-row {
   display: flex;
   align-items: center;
@@ -931,6 +955,7 @@ main#main-content:focus:not(:focus-visible) { outline: 0; }
   border-bottom: 1.5px dashed rgba(31,27,22,0.18);
 }
 .shop-row:last-child { border-bottom: none; }
+.shop-aisle-group .shop-row:last-child { border-bottom: none; }
 .shop-check {
   width: 24px;
   height: 24px;

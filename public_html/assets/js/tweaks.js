@@ -150,7 +150,8 @@ class Tweaks {
     fab.className = 'tweaks-fab no-print';
     fab.setAttribute('aria-label', 'Tweaks');
     fab.title = 'Tweaks';
-    fab.textContent = '✨';
+    // Gear glyph, distinct from the AI assistant's ✨ FAB (both sit bottom-right).
+    fab.textContent = '⚙';
     fab.addEventListener('click', () => this.toggle());
     document.body.appendChild(fab);
     this.fab = fab;
@@ -161,13 +162,21 @@ class Tweaks {
       this.close();
       return;
     }
-    if (!this.values) {
-      try {
-        const { data } = await apiFetch('/api/settings');
-        this.values = data?.settings || {};
-      } catch { this.values = {}; }
+    // Synchronous guard: a second click while the settings fetch is in flight
+    // would otherwise open a second, orphaned panel.
+    if (this._opening) return;
+    this._opening = true;
+    try {
+      if (!this.values) {
+        try {
+          const { data } = await apiFetch('/api/settings');
+          this.values = data?.settings || {};
+        } catch { this.values = {}; }
+      }
+      this.open();
+    } finally {
+      this._opening = false;
     }
-    this.open();
   }
 
   open() {
@@ -176,7 +185,7 @@ class Tweaks {
     panel.className = 'tweaks-panel no-print';
     panel.innerHTML = `
       <div class="tweaks-head">
-        <b>✨ Tweaks</b>
+        <b>⚙ Tweaks</b>
         <button type="button" class="tweaks-x" aria-label="Close">✕</button>
       </div>
       <div class="tweaks-body" data-js="body"></div>

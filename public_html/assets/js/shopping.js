@@ -94,7 +94,10 @@ if (page) {
         e.preventDefault();
         try {
           await apiFetch(`/api/shopping/${id}`, { method: 'DELETE' });
+          const group = row.closest('.shop-aisle-group');
           row.remove();
+          // Drop the aisle header if that was its last item.
+          if (group && !group.querySelector('.shop-row')) group.remove();
           recompute();
         } catch {}
       }

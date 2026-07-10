@@ -78,6 +78,10 @@ function ai_call(array $messages, array $opts = []): array {
 
     $attempt = 0;
     $maxRetries = isset($opts['retries']) ? max(0, (int)$opts['retries']) : AI_MAX_RETRIES;
+    // Invariant: at most ($maxRetries + 1) total attempts — the initial call
+    // plus $maxRetries retries. $attempt is incremented before each request,
+    // so once $attempt > $maxRetries the final allowed attempt has been made
+    // and we must stop (throw) instead of retrying again.
     while (true) {
         $attempt++;
         $ch = curl_init(AI_API_URL);
@@ -107,11 +111,11 @@ function ai_call(array $messages, array $opts = []): array {
         if ($body === false) {
             $retryableCurl = in_array($curlErrNo, [6, 7, 28, 35, 52, 56], true);
             $shouldRetry = $retryableCurl;
-            if (!$shouldRetry || $attempt > ($maxRetries + 1)) {
+            if (!$shouldRetry || $attempt > $maxRetries) {
                 throw new AiException('Anthropic API transport error: ' . ($err ?: 'unknown cURL error'));
             }
         } elseif (!is_array($decoded)) {
-            if ($attempt > ($maxRetries + 1)) {
+            if ($attempt > $maxRetries) {
                 throw new AiException('Anthropic API returned non-JSON response.');
             }
             $shouldRetry = true;
@@ -121,7 +125,7 @@ function ai_call(array $messages, array $opts = []): array {
             $retryableHttp = in_array($httpCode, [408, 409, 429], true) || ($httpCode >= 500 && $httpCode <= 599);
             $retryableType = in_array($apiType, ['rate_limit_error', 'overloaded_error', 'api_error'], true);
             $shouldRetry = $retryableHttp || $retryableType;
-            if (!$shouldRetry || $attempt > ($maxRetries + 1)) {
+            if (!$shouldRetry || $attempt > $maxRetries) {
                 throw new AiException('Anthropic API error: ' . $msg);
             }
         } else {

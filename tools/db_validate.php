@@ -23,8 +23,9 @@ if (!is_file($configPath)) {
 
 $CONFIG = require $configPath;
 $db     = $CONFIG['db'] ?? [];
-$dsn    = sprintf('mysql:host=%s;dbname=%s;charset=%s',
-    $db['host'] ?? 'localhost', $db['name'] ?? '', $db['charset'] ?? 'utf8mb4');
+$dsn    = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s',
+    $db['host'] ?? 'localhost', (int)($db['port'] ?? 3306),
+    $db['name'] ?? '', $db['charset'] ?? 'utf8mb4');
 
 try {
     $pdo = new PDO($dsn, $db['user'] ?? '', $db['pass'] ?? '', [
@@ -62,6 +63,10 @@ echo "DSN: {$dsn}\n\n";
 $expectedTables = [
     'users', 'recipes', 'recipe_tags', 'ingredients', 'steps',
     'pantry_items', 'shopping_items', 'meal_plan', 'user_settings',
+    // AI + cooking-log tables (schema.sql + migrations 001/002). The app
+    // queries these unconditionally on the /chat page, so a DB missing them
+    // is broken even though the original 9 tables are fine.
+    'ai_memories', 'ai_conversations', 'ai_messages', 'ai_tool_audit', 'cooking_log',
 ];
 $present = [];
 foreach ($pdo->query("SHOW TABLES") as $row) {
@@ -71,14 +76,21 @@ foreach ($expectedTables as $t) {
     check("table {$t} exists", in_array($t, $present, true));
 }
 
-// 2. Charset/collation.
-$stmt = $pdo->prepare(
-    "SELECT DEFAULT_CHARACTER_SET_NAME AS cs, DEFAULT_COLLATION_NAME AS co
-     FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?"
+// 2. Charset/collation. Check the TABLES' own collation, not the database
+//    default: install.php never runs ALTER DATABASE, so a host whose CREATE
+//    DATABASE default is latin1 would fail a schema-default check even though
+//    every table is explicitly utf8mb4.
+$nonUtf8 = $pdo->prepare(
+    "SELECT TABLE_NAME, TABLE_COLLATION
+       FROM information_schema.TABLES
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN ("
+        . implode(',', array_fill(0, count($expectedTables), '?')) . ")
+        AND TABLE_COLLATION NOT LIKE 'utf8mb4%'"
 );
-$stmt->execute([$db['name'] ?? '']);
-$schema = $stmt->fetch();
-check('schema is utf8mb4', ($schema['cs'] ?? '') === 'utf8mb4', $schema['cs'] ?? '');
+$nonUtf8->execute(array_merge([$db['name'] ?? ''], $expectedTables));
+$badCharset = $nonUtf8->fetchAll();
+check('all tables are utf8mb4', empty($badCharset),
+    $badCharset ? implode(', ', array_map(fn($r) => $r['TABLE_NAME'] . '=' . $r['TABLE_COLLATION'], $badCharset)) : '');
 
 // 3. Seed-row counts.
 $adminCount = rowCount($pdo, 'users');
@@ -154,6 +166,11 @@ $expectedIndexes = [
     'pantry_items'   => ['uniq_pantry_user_key', 'idx_pantry_user_category'],
     'shopping_items' => ['idx_shopping_user_checked'],
     'meal_plan'      => ['uniq_plan_user_day'],
+    'ai_memories'    => ['idx_ai_memories_user_cat'],
+    'ai_conversations' => ['idx_ai_conversations_user'],
+    'ai_messages'    => ['idx_ai_messages_conv'],
+    'ai_tool_audit'  => ['idx_ai_tool_audit_undo'],
+    'cooking_log'    => ['idx_cooking_log_user_date'],
 ];
 foreach ($expectedIndexes as $table => $names) {
     $stmt = $pdo->query("SHOW INDEX FROM {$table}");

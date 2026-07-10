@@ -10,17 +10,24 @@ actions on your data through tool use.
 
 - 📖 **Recipe library** — add / edit / delete recipes with structured
   ingredients, ordered steps, tags, cuisine, time, servings, difficulty,
-  emoji glyph, color sticker, and free-form notes. Image uploads (JPEG / PNG /
-  WebP / GIF, ≤ 10 MB) support a primary photo plus a multi-image gallery.
+  emoji glyph, color sticker, and free-form notes. Ingredient quantities are
+  free-form text ("1/2", "1 1/2", "a pinch", "2–3"); the detail-page **serving
+  scaler** and shopping-list scaling parse the numeric part and rescale it,
+  leaving non-numeric amounts untouched. Image uploads (JPEG / PNG / WebP /
+  GIF, ≤ 10 MB) support a primary photo plus a multi-image gallery.
 - 🔎 **Browse** — full-text-ish search across title / cuisine / summary plus
   cuisine, tag, time-bucket, and sort (A–Z / quickest / newest / easiest)
   filters.
 - ♥ **Favorites** — one-click favorite from cards or detail page.
 - 🥕 **Pantry tracking** — items with category, in-stock toggle, qty / unit,
-  purchase counter, "last bought" timestamp, restock action, and an
-  ingredient-categorization helper (rule-based, optionally Claude-assisted).
+  purchase counter, "last bought" timestamp, a **↻ Restock** button on
+  out-of-stock rows (marks in-stock, stamps "last bought", bumps the counter),
+  and an ingredient-categorization helper (rule-based, optionally
+  Claude-assisted). Non-Latin item names (e.g. Cyrillic / CJK) are supported.
 - 🛒 **Shopping list** — manual items plus "add from recipe" (with scale),
-  per-aisle organisation, dedupe by source, "move checked to pantry", and a
+  on-page **per-aisle grouping** (each item inherits the aisle its recipes
+  assign), quantity merge when a recipe is re-added or planned on two days,
+  "move checked to pantry" (carrying qty / unit / aisle across), and a
   "build from this week's plan" generator.
 - 📅 **Weekly meal plan** — assign one recipe per weekday, with a recipe-picker
   modal, day-clear / week-clear, and "build shopping list" in one click.
@@ -78,7 +85,7 @@ recipes/
 │       ├── models/           # Recipe, Pantry, Shopping, Plan, Settings,
 │       │                       Memory, Conversation, CookingLog, ToolAudit
 │       ├── lib/              # db, auth, csrf, response, view, constants,
-│       │                       version, ai, pantry_helpers
+│       │                       version, ai, pantry_helpers, qty
 │       └── views/            # Plain PHP templates per page
 ├── tools/                    # CLI / SSH validation utilities
 │   ├── stack_audit.sh        # No-frameworks-allowed enforcement
@@ -146,7 +153,13 @@ re-run; applied migrations are idempotent.
 ```sh
 mysql -u <user> -p <db> < public_html/db/migrations/001_ai_memory.sql
 mysql -u <user> -p <db> < public_html/db/migrations/002_ai_tool_audit.sql
+mysql -u <user> -p <db> < public_html/db/migrations/003_qty_text_and_widths.sql
 ```
+
+Migration `003` converts the ingredient / pantry / shopping `qty` columns from
+`DECIMAL(10,3)` to `VARCHAR(32)` (so free-form amounts like `1/2` and `a pinch`
+no longer error out or truncate) and widens `shopping_items.source_label` to
+fit a full recipe title. It is safe to re-run.
 
 Fresh installs get every table from `db/schema.sql` automatically — migrations
 are only needed when upgrading an existing DB.

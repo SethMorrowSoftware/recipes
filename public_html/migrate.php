@@ -45,6 +45,7 @@ session_set_cookie_params([
 session_start();
 
 require_once SRC_PATH . '/lib/db.php';
+require_once SRC_PATH . '/lib/csrf.php';
 
 // ---- Auth gate -------------------------------------------------------------
 
@@ -101,7 +102,14 @@ sort($files); // lexicographic order matches the NNN_name.sql convention
 
 $report = [];
 $didRun = false;
+$csrfError = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && (($_POST['action'] ?? '') === 'run')) {
+    // CSRF only protects the ambient-cookie (logged-in) flow; app-key mode is
+    // bearer auth and not CSRF-exposed. Require a valid token when the caller
+    // is authenticated by session so a cross-site auto-POST can't run migrations.
+    if ($loggedIn && !$keyOk && !csrf_check()) {
+        $csrfError = true;
+    } else {
     $didRun = true;
     foreach ($files as $path) {
         $name = basename($path);
@@ -126,6 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (($_POST['action'] ?? '') === 'run'
             break; // stop on first failure to avoid layering on a half-applied schema
         }
     }
+    }
 }
 
 // ---- Render ----------------------------------------------------------------
@@ -139,6 +148,10 @@ ob_start();
 ?>
 <h1>Recipe Book — Database migrations</h1>
 <p class="muted">Applies any new files in <code>db/migrations/</code> that haven't run on this database yet. Safe to re-run: completed migrations are skipped.</p>
+
+<?php if ($csrfError): ?>
+  <p class="bad">Security token mismatch — reload this page and click Apply again.</p>
+<?php endif; ?>
 
 <?php if ($report): ?>
   <h2>Run report</h2>
@@ -179,6 +192,7 @@ ob_start();
 <?php if ($pendingCount > 0): ?>
   <form method="post" style="margin-top: 20px;">
     <input type="hidden" name="action" value="run">
+    <?= csrf_field() ?>
     <?php if ($keyOk && !$loggedIn): ?>
       <input type="hidden" name="key" value="<?= htmlspecialchars($key) ?>">
     <?php endif; ?>

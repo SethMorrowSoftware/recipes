@@ -245,7 +245,10 @@ $j = decode_json($r['body']);
 assert_that('PUT /api/plan/Mon assigns recipe',
     $r['status'] === 200 && ($j['data']['recipe_id'] ?? null) == 1);
 
-$restoreId = is_array($prevMon) ? ($prevMon['recipe_id'] ?? null) : null;
+// The plan API shapes each day as {id, title, ...} — key 'id', not 'recipe_id'.
+// Reading the wrong key made $restoreId always null, so this "restore" cleared
+// Monday instead of restoring the user's real assignment (silent data loss).
+$restoreId = is_array($prevMon) ? ($prevMon['id'] ?? null) : null;
 $r = req('PUT', "{$base}/api/plan/Mon", [
     'headers' => $auth, 'json' => ['recipe_id' => $restoreId],
 ]);

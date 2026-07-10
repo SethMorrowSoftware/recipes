@@ -53,6 +53,7 @@ require_once SRC_PATH . '/lib/response.php';
 require_once SRC_PATH . '/lib/view.php';
 require_once SRC_PATH . '/lib/constants.php';
 require_once SRC_PATH . '/lib/pantry_helpers.php';
+require_once SRC_PATH . '/lib/qty.php';
 require_once SRC_PATH . '/lib/version.php';
 require_once SRC_PATH . '/lib/ai.php';
 
@@ -223,8 +224,14 @@ exit;
 // ---- inline handlers -------------------------------------------------------
 
 function healthz(): void {
-    json_ok([
-        'logged_in' => is_logged_in(),
-        'app'       => version_info(),
-    ]);
+    // Only expose build details (PHP version, app version, install date) to a
+    // logged-in admin. Anonymous callers get a bare liveness signal so the
+    // endpoint can't be used to fingerprint the PHP build for CVE targeting.
+    if (is_logged_in()) {
+        json_ok([
+            'logged_in' => true,
+            'app'       => version_info(),
+        ]);
+    }
+    json_ok(['logged_in' => false]);
 }

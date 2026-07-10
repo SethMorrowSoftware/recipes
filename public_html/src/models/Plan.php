@@ -129,8 +129,10 @@ class Plan {
         $recipes = 0;
         foreach ($byDay as $entry) {
             if (!$entry) continue;
-            $res = Shopping::addFromRecipe($user_id, (int)$entry['id'], 1.0);
-            $totalAdded += $res['added'];
+            // 'sum' so a recipe planned on two days contributes both cooks'
+            // worth of each ingredient rather than being silently skipped.
+            $res = Shopping::addFromRecipe($user_id, (int)$entry['id'], 1.0, 'sum');
+            $totalAdded += $res['added'] + ($res['updated'] ?? 0);
             $recipes++;
         }
         return ['added' => $totalAdded, 'recipes' => $recipes];

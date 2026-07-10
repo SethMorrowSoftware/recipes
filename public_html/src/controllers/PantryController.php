@@ -71,13 +71,15 @@ class PantryController {
         $name = trim((string)($body['name'] ?? ''));
         if ($name === '') json_err('name_required', 422);
         if (mb_strlen($name) > 128) json_err('name_too_long', 422);
+        // Only forward keys the client actually sent. Passing qty/unit=null
+        // unconditionally made re-adding an existing item (the add form only
+        // sends {name, in_stock}) wipe its stored qty and unit.
+        $patch = ['in_stock' => array_key_exists('in_stock', $body) ? (bool)$body['in_stock'] : true];
+        if (array_key_exists('category', $body)) $patch['category'] = $body['category'];
+        if (array_key_exists('qty', $body))      $patch['qty']      = $body['qty'];
+        if (array_key_exists('unit', $body))     $patch['unit']     = $body['unit'];
         try {
-            $row = Pantry::addOrUpdate($uid, $name, [
-                'in_stock' => array_key_exists('in_stock', $body) ? (bool)$body['in_stock'] : true,
-                'category' => $body['category'] ?? null,
-                'qty'      => $body['qty'] ?? null,
-                'unit'     => $body['unit'] ?? null,
-            ]);
+            $row = Pantry::addOrUpdate($uid, $name, $patch);
         } catch (InvalidArgumentException $e) {
             json_err($e->getMessage(), 422);
         }

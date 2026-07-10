@@ -35,15 +35,22 @@ export async function apiFetch(url, opts = {}) {
     throw e;
   }
   let body = null;
-  try { body = await res.json(); } catch { /* not JSON / empty 204 */ }
-  if (!res.ok || (body && body.ok === false)) {
-    const msg = (body && body.error) ? body.error : `Request failed (${res.status})`;
+  try { body = await res.json(); } catch { /* not JSON / redirect / empty */ }
+  // Require a real success envelope. Previously a redirect-followed login page
+  // (session expiry) came back as 200 HTML, res.json() threw, body stayed null,
+  // and the write was reported as a success — silently losing the user's data.
+  if (!res.ok || res.redirected || !body || body.ok !== true) {
+    const msg = (body && body.error)
+      ? body.error
+      : (res.status === 401 ? 'Session expired — please sign in again.'
+                            : `Request failed (${res.status})`);
     toast(msg, 'error');
+    if (res.status === 401 || res.redirected) {
+      setTimeout(() => { window.location = appUrl('/login'); }, 1400);
+    }
     throw new Error(msg);
   }
-  // Always return an object so `const { data } = await apiFetch(...)` doesn't
-  // explode on empty/204 responses.
-  return body || { ok: true, data: null };
+  return body;
 }
 
 let toastEl = null;
@@ -141,9 +148,9 @@ document.addEventListener('click', async (e) => {
       method: 'POST',
     });
     const added = data?.added ?? 0;
-    const skipped = data?.skipped ?? 0;
+    const updated = data?.updated ?? 0;
     let msg = `🛒 Added ${added} ingredient${added === 1 ? '' : 's'} to shopping`;
-    if (skipped) msg += ` (${skipped} already on list)`;
+    if (updated) msg += ` (updated ${updated} already on list)`;
     toast(msg);
   } catch {} finally { btn.disabled = false; }
 });

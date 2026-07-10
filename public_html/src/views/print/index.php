@@ -54,7 +54,7 @@ $dateLabel = (new DateTime('today'))->format('l, F j');
                   <span class="print-shop-box"></span>
                   <span class="print-shop-name"><?= h($it['name']) ?></span>
                   <?php if (!empty($it['qty'])): ?>
-                    <span class="print-shop-qty"><?= h($it['qty']) ?> <?= h($it['unit']) ?></span>
+                    <span class="print-shop-qty"><?= h(qty_display($it['qty'])) ?> <?= h($it['unit']) ?></span>
                   <?php endif; ?>
                   <?php if (!empty($it['source_label']) && $it['source_label'] !== 'manual'): ?>
                     <span class="print-shop-source">(<?= h($it['source_label']) ?>)</span>

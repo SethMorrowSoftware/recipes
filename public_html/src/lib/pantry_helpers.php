@@ -7,8 +7,12 @@ declare(strict_types=1);
 
 function pantry_normalize(string $s): string {
     $s = mb_strtolower($s, 'UTF-8');
-    $s = preg_replace('/[^a-z0-9\s]/', '', $s) ?? '';
-    $s = preg_replace('/\s+/', ' ', $s) ?? '';
+    // Keep letters/numbers in ANY script (\p{L}\p{N}), not just ASCII, so
+    // non-Latin item names ("молоко", "香菜") get a real normalized key
+    // instead of collapsing to the empty string — which broke dedupe and
+    // 500'd move-to-pantry.
+    $s = preg_replace('/[^\p{L}\p{N}\s]/u', '', $s) ?? '';
+    $s = preg_replace('/\s+/u', ' ', $s) ?? '';
     return trim($s);
 }
 

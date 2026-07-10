@@ -45,8 +45,16 @@ $total = count($items);
     </div>
   <?php else: ?>
     <div class="pantry-panel" data-js="list">
-      <?php foreach ($items as $item): ?>
-        <?php require SRC_PATH . '/views/shopping/_row.php'; ?>
+      <?php foreach (($grouped ?? []) as $aisle => $aisleItems): ?>
+        <div class="shop-aisle-group" data-aisle="<?= h($aisle) ?>">
+          <div class="shop-aisle-head">
+            <span class="shop-aisle-name"><?= h($aisle) ?></span>
+            <span class="shop-aisle-count"><?= count($aisleItems) ?></span>
+          </div>
+          <?php foreach ($aisleItems as $item): ?>
+            <?php require SRC_PATH . '/views/shopping/_row.php'; ?>
+          <?php endforeach; ?>
+        </div>
       <?php endforeach; ?>
     </div>
   <?php endif; ?>

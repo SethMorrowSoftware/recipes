@@ -41,6 +41,23 @@ function is_logged_in(): bool {
 function require_login(): int {
     $uid = current_user_id();
     if ($uid === null) {
+        // API routes must keep the JSON envelope contract even when the session
+        // has expired. Redirecting to /login here would make fetch() follow the
+        // 302, receive the login HTML as 200, and the client would treat the
+        // write as a success — silently losing data. Answer 401 JSON instead.
+        $reqPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        if (function_exists('app_base_path')) {
+            $base = app_base_path();
+            if ($base !== '' && str_starts_with($reqPath, $base)) {
+                $reqPath = substr($reqPath, strlen($base)) ?: '/';
+            }
+        }
+        if (str_starts_with('/' . ltrim($reqPath, '/'), '/api/')) {
+            http_response_code(401);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'error' => 'unauthorized']);
+            exit;
+        }
         $next = $_SERVER['REQUEST_URI'] ?? '/';
         header('Location: ' . url_for('/login') . '?next=' . urlencode($next));
         exit;
