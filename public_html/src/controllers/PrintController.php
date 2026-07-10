@@ -14,23 +14,10 @@ class PrintController {
         $recipes = Recipe::listForUser($uid);
         $shoppingRaw = Shopping::listForUser($uid);
 
-        // Group shopping by aisle (using ingredients table to look up aisle).
-        $byAisle = [];
-        foreach (AISLES as $a) $byAisle[$a] = [];
-        $byAisle['Other'] = [];
-
-        // Build a map ingredient name => aisle (case-insensitive).
-        $aisleMap = self::aisleMap($uid);
-        foreach ($shoppingRaw as $item) {
-            $aisle = $item['aisle'] ?? 'Other';
-            if ($aisle === 'Other' || $aisle === '') {
-                $key = strtolower($item['name']);
-                if (isset($aisleMap[$key])) $aisle = $aisleMap[$key];
-            }
-            if (!isset($byAisle[$aisle])) $aisle = 'Other';
-            $byAisle[$aisle][] = $item;
-        }
-        $byAisle = array_filter($byAisle, static fn($v) => count($v) > 0);
+        // Group shopping by aisle — shared with the /shopping page so both
+        // views organise identically (and both inherit aisles from the user's
+        // recipe ingredients for manual items).
+        $byAisle = Shopping::groupByAisle($uid, $shoppingRaw);
 
         // Ids requested for card/booklet/week
         $cardId   = isset($_GET['id']) ? (int)$_GET['id'] : null;
@@ -70,20 +57,4 @@ class PrintController {
         ]);
     }
 
-    /** Build name (lowercase) => aisle map across the user's ingredients table. */
-    private static function aisleMap(int $user_id): array {
-        $stmt = db()->prepare(
-            'SELECT LOWER(i.name) AS name, i.aisle
-               FROM ingredients i
-               INNER JOIN recipes r ON r.id = i.recipe_id
-              WHERE r.user_id = ?'
-        );
-        $stmt->execute([$user_id]);
-        $out = [];
-        foreach ($stmt->fetchAll() as $row) {
-            // First wins — keeps it deterministic on duplicate ingredient names.
-            if (!isset($out[$row['name']])) $out[$row['name']] = $row['aisle'];
-        }
-        return $out;
-    }
 }

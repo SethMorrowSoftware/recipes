@@ -6,6 +6,21 @@ declare(strict_types=1);
 
 class Conversation {
 
+    /**
+     * Private marker prefixed to the stored `content` of a structured
+     * (Anthropic content-blocks) message. A human typing in the chat box can
+     * never produce this leading byte, so it unambiguously flags a row as
+     * tool-block JSON — unlike the old "starts with [" heuristic, which
+     * misclassified legitimate user text like "[x] milk" as structured and
+     * dropped it from display/history (and could 400 the API).
+     *
+     * The leading byte is a Unit-Separator control char (U+001F) that user
+     * input can't realistically contain, followed by a readable tag for
+     * debuggability. Stored in a MEDIUMTEXT column, so the control byte is
+     * safe (the column is not a native JSON type).
+     */
+    private const STRUCTURED_PREFIX = "\x1f#blocks#";
+
     public static function listForUser(int $user_id, int $limit = 50): array {
         $stmt = db()->prepare(
             'SELECT c.id, c.title, c.pinned, c.created_at, c.updated_at,
@@ -105,11 +120,14 @@ class Conversation {
         if (!is_string($json)) {
             throw new InvalidArgumentException('content_encode_failed');
         }
+        // Prefix with the private sentinel so reads recognise this as a
+        // tool-block payload by the marker, not by a bare leading '['.
+        $stored = self::STRUCTURED_PREFIX . $json;
         $stmt = db()->prepare(
             'INSERT INTO ai_messages (conversation_id, role, content, tokens_in, tokens_out)
              VALUES (?, ?, ?, ?, ?)'
         );
-        $stmt->execute([$conversation_id, $role, $json, $tokens_in, $tokens_out]);
+        $stmt->execute([$conversation_id, $role, $stored, $tokens_in, $tokens_out]);
         return (int)db()->lastInsertId();
     }
 
@@ -139,13 +157,49 @@ class Conversation {
     }
 
     /**
-     * Heuristic: a string is a structured content payload if it begins with
-     * `[` (a JSON array of content blocks). Plain-text messages never start
-     * with `[` after we trim — they're prose or markdown.
+     * A stored string is a structured content payload when it carries our
+     * private STRUCTURED_PREFIX sentinel (written by addStructuredMessage).
+     *
+     * Backward compatibility: rows written before the sentinel existed have
+     * the raw JSON with a bare leading `[`. For those we ONLY treat the row as
+     * structured if it actually decodes to a list of content blocks (arrays
+     * each carrying a `type` key). That way legitimate plain user text that
+     * merely starts with `[` — e.g. "[x] milk" — is still treated as text.
      */
     public static function isStructuredContent(string $content): bool {
+        if (self::hasStructuredPrefix($content)) return true;
+        // Legacy heuristic, tightened so it can't misread plain text.
         $trim = ltrim($content);
-        return $trim !== '' && $trim[0] === '[';
+        if ($trim === '' || $trim[0] !== '[') return false;
+        return self::looksLikeBlocks($trim);
+    }
+
+    /** True if $content begins with the private structured-message sentinel. */
+    private static function hasStructuredPrefix(string $content): bool {
+        $p = self::STRUCTURED_PREFIX;
+        return strncmp($content, $p, strlen($p)) === 0;
+    }
+
+    /** Strip the sentinel (if present) to recover the raw JSON payload. */
+    private static function stripStructuredPrefix(string $content): string {
+        return self::hasStructuredPrefix($content)
+            ? substr($content, strlen(self::STRUCTURED_PREFIX))
+            : $content; // legacy row: content is already the raw JSON
+    }
+
+    /**
+     * True only if $json decodes to a non-empty JSON list whose every element
+     * is a content block (an array with a `type` key). Used to validate legacy
+     * rows without the sentinel so plain "[...]" user text isn't misclassified.
+     */
+    private static function looksLikeBlocks(string $json): bool {
+        $decoded = json_decode($json, true);
+        if (!is_array($decoded) || $decoded === []) return false;
+        foreach ($decoded as $k => $block) {
+            if (!is_int($k)) return false;               // must be a list, not a map
+            if (!is_array($block) || !array_key_exists('type', $block)) return false;
+        }
+        return true;
     }
 
     /**
@@ -157,7 +211,7 @@ class Conversation {
      */
     public static function decodeContent(string $content) {
         if (!self::isStructuredContent($content)) return $content;
-        $decoded = json_decode($content, true);
+        $decoded = json_decode(self::stripStructuredPrefix($content), true);
         return is_array($decoded) ? $decoded : $content;
     }
 
@@ -168,7 +222,7 @@ class Conversation {
      */
     public static function extractText(string $content): string {
         if (!self::isStructuredContent($content)) return $content;
-        $decoded = json_decode($content, true);
+        $decoded = json_decode(self::stripStructuredPrefix($content), true);
         if (!is_array($decoded)) return '';
         $parts = [];
         foreach ($decoded as $block) {

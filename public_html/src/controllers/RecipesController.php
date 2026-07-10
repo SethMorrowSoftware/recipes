@@ -70,7 +70,7 @@ class RecipesController {
         $body  = json_decode(file_get_contents('php://input') ?: '[]', true) ?: [];
         $notes = (string)($body['notes'] ?? $_POST['notes'] ?? '');
         if (mb_strlen($notes) > 5000) json_err('notes_too_long', 422);
-        Recipe::setNotes($uid, (int)$id, $notes);
+        if (!Recipe::setNotes($uid, (int)$id, $notes)) json_err('not_found', 404);
         json_ok(['saved' => true]);
     }
 

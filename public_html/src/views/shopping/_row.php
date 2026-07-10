@@ -1,14 +1,5 @@
 <?php
 /** @var array $item */
-if (!function_exists('shopping_trim_qty')) {
-    function shopping_trim_qty($v): string {
-        if ($v === null || $v === '') return '';
-        $s = (string)$v;
-        if (strpos($s, '.') === false) return $s;
-        $s = rtrim(rtrim($s, '0'), '.');
-        return $s === '' ? '0' : $s;
-    }
-}
 $checked = (int)$item['checked'] === 1;
 $source  = (string)$item['source_label'];
 $qty     = $item['qty'];
@@ -24,7 +15,7 @@ $unit    = (string)$item['unit'];
     <?= h($item['name']) ?>
   </span>
   <?php if ($qty !== null && $qty !== ''): ?>
-    <span class="shop-qty"><?= h(shopping_trim_qty($qty)) ?> <?= h($unit) ?></span>
+    <span class="shop-qty"><?= h(qty_display($qty)) ?> <?= h($unit) ?></span>
   <?php endif; ?>
   <?php if ($source !== '' && $source !== 'manual'): ?>
     <span class="shop-source">from <?= h($source) ?></span>

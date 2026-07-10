@@ -105,6 +105,16 @@ if (page) {
       } catch { /* apiFetch already toasted */ }
       return;
     }
+    if (action === 'restock') {
+      e.preventDefault();
+      try {
+        // Marks in-stock, stamps last_bought, bumps the purchase counter.
+        await apiFetch(`/api/pantry/${id}/restock`, { method: 'POST' });
+        toast(`↻ Restocked "${name}"`);
+        setTimeout(() => location.reload(), 200);
+      } catch { /* apiFetch already toasted */ }
+      return;
+    }
     if (action === 'edit-category') {
       e.preventDefault();
       const sel = row.querySelector('select[data-action="set-category"]');

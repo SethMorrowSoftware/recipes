@@ -13,7 +13,7 @@ $extraTags = max(0, count($tags) - 3);
   <a class="recipe-card-link" href="<?= h($href) ?>" aria-label="Open <?= h($title) ?>">
     <div class="recipe-card-img <?= $showPhoto ? 'has-photo' : '' ?>"
          style="<?= $showPhoto
-           ? 'background-image: url(' . h($recipe['photo_url']) . '); background-size: cover; background-position: center;'
+           ? "background-image: url('" . h($recipe['photo_url']) . "'); background-size: cover; background-position: center;"
            : 'background: ' . h($colors['bg']) . ';' ?>">
       <?php if (!$showPhoto): ?>
         <span style="filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.1));"><?= h($recipe['glyph']) ?></span>

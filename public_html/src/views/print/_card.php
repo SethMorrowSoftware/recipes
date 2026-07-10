@@ -23,7 +23,7 @@ $dayBadge = $dayBadge ?? null;
     <ul class="print-card-ing">
       <?php foreach ($recipe['ingredients'] as $ing): ?>
         <li>
-          <span class="qty"><?= h(($ing['qty'] ?? '') . ($ing['unit'] ? ' ' . $ing['unit'] : '')) ?></span>
+          <span class="qty"><?= h(trim(qty_display($ing['qty'] ?? '') . ($ing['unit'] ? ' ' . $ing['unit'] : ''))) ?></span>
           <?= h($ing['name']) ?>
         </li>
       <?php endforeach; ?>

@@ -122,7 +122,7 @@
             <a class="suggest-card" href="<?= h(url_for('/recipes/' . (int)$r['id'])) ?>" style="text-decoration: none; color: inherit;">
               <div class="suggest-card-glyph"
                    style="<?= !empty($r['photo_url'])
-                     ? 'background-image: url(' . h($r['photo_url']) . '); background-size: cover; background-position: center;'
+                     ? "background-image: url('" . h($r['photo_url']) . "'); background-size: cover; background-position: center;"
                      : 'background: ' . h($colors['bg']) . ';' ?>">
                 <?php if (empty($r['photo_url'])): ?><?= h($r['glyph']) ?><?php endif; ?>
               </div>

@@ -28,8 +28,9 @@ if (!is_file($configPath)) {
 }
 $CONFIG = require $configPath;
 $db     = $CONFIG['db'] ?? [];
-$dsn    = sprintf('mysql:host=%s;dbname=%s;charset=%s',
-    $db['host'] ?? 'localhost', $db['name'] ?? '', $db['charset'] ?? 'utf8mb4');
+$dsn    = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=%s',
+    $db['host'] ?? 'localhost', (int)($db['port'] ?? 3306),
+    $db['name'] ?? '', $db['charset'] ?? 'utf8mb4');
 
 try {
     $pdo = new PDO($dsn, $db['user'] ?? '', $db['pass'] ?? '', [

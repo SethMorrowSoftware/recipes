@@ -75,11 +75,11 @@ class Pantry {
             }
             if (array_key_exists('qty', $patch)) {
                 $fields[] = 'qty = ?';
-                $params[] = $patch['qty'] === '' || $patch['qty'] === null ? null : (string)$patch['qty'];
+                $params[] = qty_clean($patch['qty']);
             }
             if (array_key_exists('unit', $patch)) {
                 $fields[] = 'unit = ?';
-                $params[] = (string)$patch['unit'];
+                $params[] = mb_substr((string)$patch['unit'], 0, 16);
             }
             if ($fields) {
                 $params[] = (int)$existing['id'];
@@ -95,9 +95,8 @@ class Pantry {
             ? $patch['category']
             : pantry_categorize($name);
         $inStock = array_key_exists('in_stock', $patch) ? ($patch['in_stock'] ? 1 : 0) : 1;
-        $qty     = array_key_exists('qty', $patch) && $patch['qty'] !== '' && $patch['qty'] !== null
-            ? (string)$patch['qty'] : null;
-        $unit    = (string)($patch['unit'] ?? '');
+        $qty     = qty_clean($patch['qty'] ?? null);
+        $unit    = mb_substr((string)($patch['unit'] ?? ''), 0, 16);
 
         $stmt = db()->prepare(
             'INSERT INTO pantry_items
@@ -125,11 +124,11 @@ class Pantry {
         }
         if (array_key_exists('qty', $patch)) {
             $fields[] = 'qty = ?';
-            $params[] = $patch['qty'] === '' || $patch['qty'] === null ? null : (string)$patch['qty'];
+            $params[] = qty_clean($patch['qty']);
         }
         if (array_key_exists('unit', $patch)) {
             $fields[] = 'unit = ?';
-            $params[] = (string)$patch['unit'];
+            $params[] = mb_substr((string)$patch['unit'], 0, 16);
         }
         if (!$fields) return $existing;
 
